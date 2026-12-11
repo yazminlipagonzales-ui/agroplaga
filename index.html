@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgroPlaga: pronóstico de plagas y pérdidas</title>
+<meta name="claude:search" content="Calculadora agrícola que simula cómo se propaga una plaga en un terreno y estima la ganancia perdida. Usa gradientes e integrales dobles. El usuario ingresa terreno, focos, plaga y cultivo y ve mapa, gráfico y pronóstico.">
+<style>
+:root{--bg:#f5f6f1;--card:#fff;--ink:#1c2418;--mut:#5d6757;--line:#dde1d5;--acc:#2f6b3a;--bad:#a8431c;--s2:#2a6fb0}
+@media (prefers-color-scheme:dark){:root{--bg:#12160f;--card:#1b2117;--ink:#e8ecdf;--mut:#9fa994;--line:#333c2c;--acc:#7cc186;--bad:#ef8a60;--s2:#74b3ec}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:20px 14px 60px;display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:24px;margin:0}h2{font-size:16px;margin:0 0 10px}p{margin:6px 0}.mut{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px;min-width:0}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:7px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+input,select{font:inherit;width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-width:0}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right}td:first-child,th:first-child{text-align:left}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Fondo de paisaje (versión sin imagen: degradado) */
+:root{--cielo1:#8fd0f2;--cielo2:#e6f6fb;--sol:#ffe58a;--nube:#ffffff;--mont1:#9bb8d6;--mont2:#7fa7b8;--col1:#a9d98b;--col2:#7cc16f;--col3:#5aa95c;--col4:#3f8f4a;--surco:#2f7a3d;--halo:rgba(255,255,255,.55)}
+@media (prefers-color-scheme:dark){:root{--cielo1:#1b2a52;--cielo2:#f0a878;--sol:#ffd9a0;--nube:#6a6f9c;--mont1:#3b4a7a;--mont2:#2f4a63;--col1:#2f5a3b;--col2:#274f35;--col3:#1f4430;--col4:#183a29;--surco:#12301f;--halo:rgba(18,22,15,.55)}}
+body{background:var(--cielo1)}
+.paisaje{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+  background:
+    linear-gradient(to bottom,transparent 55%,var(--col1) 55%,var(--col2) 70%,var(--col3) 85%,var(--col4) 100%),
+    linear-gradient(to bottom,var(--cielo1),var(--cielo2) 55%)}
+.paisaje::after{content:"";position:absolute;inset:0;background:linear-gradient(#0a1230,#1a1030);opacity:0}
+@media (prefers-color-scheme:dark){.paisaje::after{opacity:.62}}
+.card,fieldset{background:color-mix(in srgb,var(--card) 94%,transparent);box-shadow:0 2px 14px rgba(20,50,20,.12);backdrop-filter:blur(3px)}
+header.cab{background:var(--halo);border-radius:12px;padding:12px 16px;backdrop-filter:blur(4px)}
+details#adv{background:color-mix(in srgb,var(--card) 94%,transparent);border:1px solid var(--line);border-radius:10px;padding:2px 12px;box-shadow:0 2px 14px rgba(20,50,20,.12)}
+details#adv[open]{padding-bottom:10px}
+#err:not(:empty){background:var(--card);border-radius:8px;padding:6px 10px}
+body {
+  background: url("./fondo.png") center / cover fixed no-repeat !important;
+}
+
+.paisaje {
+  display: none !important;
+}
+
+.card,
+fieldset,
+header.cab {
+  background: rgba(255, 255, 255, 0.9) !important;
+  backdrop-filter: blur(4px);
+}
+</style>
+  <link rel="icon" type="image/png" href="./icono.png">
+  <link rel="apple-touch-icon" href="./icono.png">
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#2f6b3a">
+</head>
+<body>
+<div class="paisaje" aria-hidden="true"></div>
+<main>
+<header class="cab" style="grid-column:1/-1">
+<h1>AgroPlaga</h1>
+<p class="mut">¿Cuánto dinero te puede quitar una plaga? Responde las preguntas y toca <b>Calcular</b>. Lo que ves ahora es un <b>ejemplo</b>.</p>
+</header>
+
+<form id="f">
+<style>fieldset{border:1px solid var(--line);background:var(--card);border-radius:10px;margin:0 0 12px;padding:10px 12px;min-width:0}legend{font-weight:600;padding:0 5px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;justify-content:flex-end}.full{grid-column:1/-1}
+details{margin:0 0 12px}summary{cursor:pointer;font-weight:600;padding:6px 0}</style>
+<fieldset><legend>1. ¿Qué plaga viste?</legend><select id="tipo" aria-label="Plaga"></select>
+<div id="ayuda" hidden><p class="mut">¿Qué ves en tu cultivo? Toca lo que más se parezca:</p>
+<style>#ayuda button{display:block;width:100%;text-align:left;margin-bottom:5px;font-size:13px}</style>
+<button type="button" data-p="0">Maíz: hojas rotas y restos como aserrín en el cogollo</button>
+<button type="button" data-p="1">Fruta picada, que se pudre y tiene gusanos dentro</button>
+<button type="button" data-p="2">Bichitos agrupados bajo las hojas, que quedan pegajosas</button>
+<button type="button" data-p="3">Granos de café con un huequito en la punta</button>
+<button type="button" data-p="4">Café: polvo anaranjado debajo de las hojas</button>
+<p class="mut">¿Nada se parece? Déjalo así y toca <b>Calcular</b>: verás un rango aproximado. Para saber qué es, lleva una muestra o fotos a un ingeniero agrónomo o a SENASA.</p></div></fieldset>
+<fieldset><legend>2. Tu terreno</legend><div class="g">
+<label>Largo (metros)<input id="L" type="number" value="100" min="20" max="1000" step="any" required></label>
+<label>Ancho (metros)<input id="W" type="number" value="100" min="20" max="1000" step="any" required></label>
+<label class="full">¿Cuántos días faltan para la cosecha?<input id="T" type="number" value="60" min="1" max="365" step="1" required></label>
+</div></fieldset>
+<fieldset><legend>3. ¿Dónde está la plaga?</legend>
+<label>¿Cuánta viste?<select id="nivel"><option value="0.4">Poca</option><option value="1" selected>Regular</option><option value="2.5">Mucha</option></select></label>
+<p class="mut">Elige la cantidad y toca el dibujo en cada lugar donde la viste.</p>
+<canvas id="pick" style="display:block;width:100%;margin:auto;border:2px solid var(--acc);cursor:crosshair" aria-label="Dibujo del terreno para marcar la plaga"></canvas>
+<p class="mut" id="nfocos"></p>
+<button type="button" id="centro">Marcar en el centro</button> <button type="button" id="borrar">Borrar marcas</button></fieldset>
+<fieldset><legend>4. Tu cosecha</legend><div class="g">
+<label class="full">Cultivo<input id="cultivo" required></label>
+<label>Toneladas por hectárea<input id="rend" type="number" min="0" step="any" required></label>
+<label>Precio por kilo (S/)<input id="precio" type="number" min="0" step="any" required></label>
+</div></fieldset>
+<fieldset><legend>5. Si piensas fumigar o controlar</legend><div class="g">
+<label>¿En cuántos días?<input id="tc" type="number" value="20" min="0" step="1" required></label>
+<label>Costo por hectárea (S/)<input id="cc" type="number" value="250" min="0" step="any" required></label>
+</div></fieldset>
+<details id="adv"><summary>Opciones avanzadas (para técnicos)</summary><div class="g">
+<label>Crecimiento r (1/día)<input id="r" type="number" min="0" max="1" step="any" required></label>
+<label>Difusión D (m²/día)<input id="D" type="number" min="0" max="30" step="any" required></label>
+<label>Capacidad K (por m²)<input id="K" type="number" min="0.001" step="any" required></label>
+<label>Densidad de daño medio U₅₀<input id="U" type="number" min="0.001" step="any" required></label>
+<label>Daño máximo (%)<input id="dmax" type="number" min="0" max="100" step="any" required></label>
+<label>Eficacia del control (%)<input id="ef" type="number" value="80" min="0" max="100" step="any" required></label>
+<label>Viento (m/día)<input id="v" type="number" value="0.5" min="0" max="20" step="any" required></label>
+<label>El viento va hacia<select id="dir"><option value="90">Norte</option><option value="45" selected>Noreste</option><option value="0">Este</option><option value="315">Sureste</option><option value="270">Sur</option><option value="225">Suroeste</option><option value="180">Oeste</option><option value="135">Noroeste</option></select></label>
+<label class="full">Costo de producción (S/ por ha)<input id="costo" type="number" min="0" step="any" required></label>
+</div></details>
+<button class="pri" style="width:100%;padding:11px;font-size:17px">Calcular</button>
+<p id="err" role="alert" style="color:var(--bad)"></p>
+</form>
+
+<div style="min-width:0">
+<section class="card">
+<style>.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.k div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.k b{display:block;font-size:21px}.k span{font-size:12px;color:var(--mut)}</style>
+<h2>Tu resultado</h2><p id="titular" style="font-size:19px"></p><div class="k" id="kpi"></div><p id="rec"></p>
+<details><summary>Ver las cuentas</summary><div class="scroll"><table id="tabla"></table></div></details>
+</section>
+
+<section class="card">
+<style>#map{width:100%;display:block;border:1px solid var(--line);cursor:crosshair;margin:auto}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}.row input[type=range]{flex:1;min-width:100px;width:auto}.row input[type=checkbox]{width:auto}</style>
+<h2>Cómo avanza la plaga</h2>
+<div class="row"><button type="button" id="play">▶ Animar</button><input type="range" id="dia" min="0" value="0" aria-label="Día"><b id="dtxt"></b></div>
+<div class="row"><label style="flex-direction:row;gap:5px"><input type="checkbox" id="conc" checked>Con control</label><label style="flex-direction:row;gap:5px"><input type="checkbox" id="flechas" checked>Flechas: hacia dónde avanza</label></div>
+<canvas id="map"></canvas>
+<p class="mut" id="leyenda"></p>
+<p id="punto" class="mut">Toca un punto del mapa para ver cuánta plaga habrá ahí.</p>
+</section>
+
+<section class="card">
+<style>#chart{width:100%;display:block;touch-action:pan-y}#chart text{fill:var(--mut);font-size:11px}</style>
+<h2>Dinero perdido por daño, día a día</h2>
+<p class="mut"><span style="color:var(--bad)">━━ Sin control</span> &nbsp; <span style="color:var(--s2)">┅┅ Con control (sin contar su costo)</span></p>
+<svg id="chart" viewBox="0 0 600 240"></svg><p class="mut" id="hover">&nbsp;</p>
+</section>
+
+<section class="card">
+<details><summary>Comparar con otras plagas</summary>
+<p class="mut">Cada plaga usa sus valores de ejemplo y su cultivo típico, con tu terreno, días, viento y posiciones de focos. Sin control.</p>
+<button type="button" id="cmp">Comparar</button><div class="scroll"><table id="tcmp"></table></div></details>
+</section>
+
+<section class="card">
+<style>.eq{background:var(--bg);border-radius:7px;padding:8px 10px;overflow-x:auto;font-family:ui-monospace,monospace;font-size:13px;white-space:pre}</style>
+<details><summary>Ver las matemáticas (integrales dobles y gradientes)</summary>
+<p><b>Propagación.</b> u(x,y,t) es la densidad de la plaga. Se resuelve numéricamente, sin que entren ni salgan individuos por difusión en los bordes:</p>
+<div class="eq">∂u/∂t = D·∇²u − v·∇u + r·u·(1 − u/K)</div>
+<p><b>Gradiente.</b> ∇u apunta hacia donde la densidad crece más rápido. La plaga se difunde en sentido contrario (flujo J = −D·∇u + v·u).</p>
+<div class="eq">∇u = (∂u/∂x, ∂u/∂y)
+∂u/∂x ≈ [u(x+Δx,y) − u(x−Δx,y)] / (2Δx)</div>
+<p><b>Daño.</b> m(x,y) es la máxima densidad que tuvo el punto (el daño no se revierte).</p>
+<div class="eq">d(x,y) = dmax · m / (m + U₅₀)</div>
+<p><b>Integrales dobles</b> sobre el terreno R, aproximadas con sumas de Riemann de punto medio:</p>
+<div class="eq">Población  N = ∬R u dA            ≈ ΣΣ u(xᵢ,yⱼ) ΔxΔy
+Pérdida    P = ∬R Y·d(x,y) dA     (kg)
+Dinero     S/ = precio · P</div>
+<div class="eq" id="num"></div>
+<p class="mut">Es un modelo educativo y de apoyo. No considera clima variable, estado del cultivo ni enemigos naturales. Antes de decidir una aplicación, calibra r, D y U₅₀ con monitoreos y consulta a un ingeniero agrónomo.</p></details>
+</section>
+<p class="mut">Es una estimación con valores de ejemplo. Antes de gastar en un control, revisa tu campo y consulta a un ingeniero agrónomo.</p>
+</div>
+</main>
+
+<script id="motor">
+function simular(p, guardar){
+  const h0=Math.max(1,Math.max(p.L,p.W)/70);
+  const nx=Math.max(16,Math.round(p.L/h0)), ny=Math.max(16,Math.round(p.W/h0));
+  const dx=p.L/nx, dy=p.W/ny, dA=dx*dy, n=nx*ny;
+  let u=new Float64Array(n), w=new Float64Array(n);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    let s=0; for(const f of p.focos){const R=Math.max(f.rad,dx,dy);
+      s+=f.den*Math.exp(-(((i+.5)*dx-f.x)**2+((j+.5)*dy-f.y)**2)/(2*R*R));}
+    u[j*nx+i]=Math.min(s,p.K);
+  }
+  const m=Float64Array.from(u);
+  const a=p.dir*Math.PI/180, vx=p.v*Math.cos(a), vy=p.v*Math.sin(a);
+  const rate=2*p.D/(dx*dx)+2*p.D/(dy*dy)+Math.abs(vx)/dx+Math.abs(vy)/dy+p.r;
+  const pasos=Math.max(2,Math.ceil(rate/0.8)), dt=1/pasos;
+  const kgm2=p.rend*0.1; // t/ha -> kg/m²
+  const res={nx,ny,dx,dy,dt,u:[],dias:[]};
+  function medir(t){
+    let N=0,area=0,perd=0,gmax=0;
+    for(let k=0;k<n;k++){N+=u[k]*dA; if(u[k]>=0.1*p.U)area+=dA; perd+=kgm2*p.dmax*m[k]/(m[k]+p.U)*dA;}
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const g=gradiente(u,res,i,j);gmax=Math.max(gmax,Math.hypot(g[0],g[1]));}
+    res.dias.push({t,N,area,kg:perd,soles:perd*p.precio,gmax});
+    if(guardar)res.u.push(Float32Array.from(u));
+  }
+  const controlar=()=>{for(let k=0;k<n;k++)u[k]*=1-p.ef;};
+  if(p.tc===0)controlar();
+  medir(0);
+  for(let t=1;t<=p.T;t++){
+    for(let s=0;s<pasos;s++){
+      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+        const k=j*nx+i,c=u[k];
+        const o=i>0?u[k-1]:c, e=i<nx-1?u[k+1]:c, so=j>0?u[k-nx]:c, no=j<ny-1?u[k+nx]:c;
+        const dif=p.D*((e-2*c+o)/(dx*dx)+(no-2*c+so)/(dy*dy));
+        const adv=vx*(vx>0?c-o:e-c)/dx+vy*(vy>0?c-so:no-c)/dy; // esquema contra el viento
+        w[k]=Math.max(0,c+dt*(dif-adv+p.r*c*(1-c/p.K)));
+      }
+      [u,w]=[w,u];
+      for(let k=0;k<n;k++)if(u[k]>m[k])m[k]=u[k];
+    }
+    if(t===p.tc)controlar();
+    medir(t);
+  }
+  res.final=res.dias[res.dias.length-1];
+  return res;
+}
+function gradiente(u,s,i,j){
+  const {nx,ny,dx,dy}=s, i0=Math.max(0,i-1), i1=Math.min(nx-1,i+1), j0=Math.max(0,j-1), j1=Math.min(ny-1,j+1);
+  return [(u[j*nx+i1]-u[j*nx+i0])/((i1-i0)*dx), (u[j1*nx+i]-u[j0*nx+i])/((j1-j0)*dy)];
+}
+function dinero(p,res,conControl){
+  const ha=p.L*p.W/1e4, ingreso=p.rend*1000*ha*p.precio;
+  const control=conControl?p.cc*ha:0;
+  return {ingreso,perdida:res.final.soles,control,produccion:p.costo*ha,ganancia:ingreso-res.final.soles-control-p.costo*ha};
+}
+</script>
+
+<script>
+const $=id=>document.getElementById(id);
+const PLAGAS=[
+ {n:"Gusano cogollero (maíz)",r:.09,D:6,K:8,U:2,dmax:45,den:3,cultivo:"Maíz amarillo",rend:8,precio:1.4,costo:6000},
+ {n:"Mosca de la fruta (mango)",r:.08,D:15,K:12,U:4,dmax:60,den:4,cultivo:"Mango",rend:15,precio:1.5,costo:9000},
+ {n:"Pulgón (papa)",r:.18,D:3,K:500,U:150,dmax:30,den:50,cultivo:"Papa",rend:20,precio:1,costo:12000},
+ {n:"Broca (café)",r:.05,D:2,K:60,U:20,dmax:40,den:10,cultivo:"Café",rend:1.2,precio:12,costo:8000},
+ {n:"Roya, índice de infección (café)",r:.07,D:4,K:100,U:35,dmax:50,den:10,cultivo:"Café",rend:1.2,precio:12,costo:8000}];
+const fmt=(x,d=0)=>x.toLocaleString("es-PE",{maximumFractionDigits:d});
+const S=x=>(x<0?"−":"")+"S/ "+fmt(Math.abs(x));
+let P,A,B,timer=null,sel=null;
+let marcas=[{x:.25,y:.3,n:1},{x:.6,y:.7,n:1}]; // posiciones como fracción del terreno
+
+PLAGAS.forEach((q,i)=>$("tipo").add(new Option(q.n,i)));
+$("tipo").add(new Option("No sé qué plaga es","x"));$("tipo").add(new Option("Otra plaga (ajustar en avanzadas)","o"));
+function preset(){const t=$("tipo").value,q=PLAGAS[t];$("ayuda").hidden=t!=="x";
+  if(t==="x")for(const [k,v] of Object.entries({r:.08,D:5,K:100,U:30,dmax:35}))$(k).value=v;
+  if(!q)return;
+  for(const k of ["r","D","K","U","dmax","cultivo","rend","precio","costo"])$(k).value=q[k];
+}
+function dibujar(){
+  const L=Math.max(1,+$("L").value||1),W=Math.max(1,+$("W").value||1),e=Math.min(280/L,280/W),c=$("pick");
+  c.width=Math.max(60,L*e);c.height=Math.max(60,W*e);c.style.maxWidth=c.width+"px";
+  const g=c.getContext("2d");g.fillStyle="#dce8c8";g.fillRect(0,0,c.width,c.height);
+  g.strokeStyle="#b5c89a";for(let y=10;y<c.height;y+=14){g.beginPath();g.moveTo(0,y);g.lineTo(c.width,y);g.stroke();}
+  g.fillStyle="#a8431c";for(const m of marcas){g.beginPath();g.arc(m.x*c.width,(1-m.y)*c.height,m.n<1?5:m.n>1?11:8,0,7);g.fill();}
+  $("nfocos").textContent=marcas.length+" lugar(es) marcado(s). Arriba es el norte.";
+}
+function leer(){
+  const p={}, den=PLAGAS[$("tipo").value]?.den??+$("U").value/3;
+  p.focos=marcas.map(m=>({x:m.x*+$("L").value,y:m.y*+$("W").value,den:den*m.n,rad:3}));
+  for(const k of ["L","W","T","r","D","K","U","dmax","v","dir","rend","precio","costo","tc","ef","cc"])p[k]=+$(k).value;
+  p.dmax/=100;p.ef/=100;p.T=Math.round(p.T);p.tc=Math.round(p.tc);p.cultivo=$("cultivo").value;
+  return p;
+}
+function calcular(){
+  $("err").textContent="";
+  const p=leer();
+  if(!p.focos.length){$("err").textContent="Toca el dibujo para marcar dónde viste la plaga.";return;}
+  clearInterval(timer);timer=null;$("play").textContent="▶ Animar";
+  P=p; A=simular({...p,tc:-1},true); B=simular(p,true);
+  const a=dinero(p,A,false), b=dinero(p,B,p.tc<=p.T);
+  const costoB=b.perdida+b.control, ahorro=a.perdida-costoB;
+  $("titular").innerHTML=`Si no haces nada, en ${p.T} días la plaga te puede quitar <b style="color:var(--bad)">${S(a.perdida)}</b>.`;
+  $("kpi").innerHTML=[["Cosecha que pierdes sin control",fmt(A.final.kg)+" kg",fmt(a.ingreso?a.perdida/a.ingreso*100:0,1)+" % de tu cosecha"],
+    [p.tc<=p.T?"Si controlas el día "+p.tc:"Tu control cae después de la cosecha",S(costoB),"daño más costo del control"],
+    [ahorro>=0?"Con ese control ahorras":"Con ese control pierdes además",S(Math.abs(ahorro)),"comparado con no hacer nada"],
+    ["Terreno con plaga sin control",fmt(A.final.area/(p.L*p.W)*100)+" %","al día "+p.T]].map(k=>`<div><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join("");
+  const nose=$("tipo").value==="x";
+  if(nose){
+    const [lo,hi]=[{r:.04,D:2,dmax:.2},{r:.14,D:12,dmax:.55}].map(e=>simular({...p,...e,tc:-1},false).final.soles);
+    $("titular").innerHTML=`Aún no sabemos qué plaga es. Si no haces nada, en ${p.T} días podrías perder <b style="color:var(--bad)">entre ${S(lo)} y ${S(hi)}</b>. Lo de abajo muestra un caso intermedio.`;
+  }
+  // mejor día de control
+  let best={g:a.ganancia,d:null};const paso=Math.max(1,Math.ceil(p.T/30));
+  for(let d=0;d<=p.T;d+=paso){const g=dinero(p,simular({...p,tc:d},false),true).ganancia;if(g>best.g+1)best={g,d};}
+  $("rec").innerHTML=best.d===null?"<b>Consejo:</b> con estos datos, el control cuesta más de lo que salva.":
+    `<b>Consejo:</b> si vas a controlar una sola vez, según este cálculo conviene hacerlo ${best.d===0?"<b>hoy</b>":"dentro de <b>"+best.d+" días</b>"}: ahorrarías ${S(best.g-a.ganancia)}. Ojo: el cálculo no considera que una plaga más avanzada suele ser más difícil de controlar. No esperes sin consultar a un técnico.`;
+  if(nose)$("rec").innerHTML="<b>Consejo:</b> no fumigues sin saber qué es, porque un producto equivocado es dinero perdido. Toma fotos, junta una muestra y consulta a un ingeniero agrónomo o a SENASA.";
+  $("tabla").innerHTML="<tr><th>Concepto</th><th>Sin control</th><th>Con control"+(p.tc<=p.T?" (día "+p.tc+")":" (fuera del plazo)")+"</th></tr>"+
+   [["Ingreso sin plaga","ingreso"],["Pérdida por plaga","perdida"],["Costo de control","control"],["Costo de producción","produccion"],["Ganancia estimada","ganancia"]].map(f=>`<tr><td>${f[0]}</td><td>${S(a[f[1]])}</td><td>${S(b[f[1]])}</td></tr>`).join("");
+  $("num").textContent=`Tu caso: malla ${A.nx} × ${A.ny}, Δx = ${fmt(A.dx,2)} m, Δy = ${fmt(A.dy,2)} m, Δt = ${fmt(A.dt,3)} días
+N(día ${p.T}) = ${fmt(A.final.N)}
+P = ${fmt(A.final.kg,1)} kg  →  ${fmt(A.final.kg,1)} × ${p.precio} = ${S(A.final.soles)}
+máx |∇u| = ${fmt(A.final.gmax,3)} por m² por metro`;
+  $("dia").max=p.T;$("dia").value=p.T;sel=null;
+  $("punto").textContent="Toca un punto del mapa para ver cuánta plaga habrá ahí.";
+  mapa();grafico();
+}
+function mapa(){
+  const s=$("conc").checked?B:A, t=+$("dia").value, u=s.u[t], c=$("map");
+  const esc=Math.min(640/P.L,520/P.W), W=Math.max(1,Math.round(P.L*esc)), H=Math.max(1,Math.round(P.W*esc));
+  c.width=W;c.height=H;c.style.maxWidth=W+"px";
+  const g=c.getContext("2d"), cw=W/s.nx, ch=H/s.ny, top=Math.max(...A.u.map(a=>a.reduce((m,v)=>Math.max(m,v),0)))||1;
+  const col=[[244,241,222],[240,196,92],[214,106,40],[128,30,30]];
+  for(let j=0;j<s.ny;j++)for(let i=0;i<s.nx;i++){
+    const z=Math.sqrt(Math.min(1,u[j*s.nx+i]/top))*3, k=Math.min(2,Math.floor(z)), f=z-k;
+    g.fillStyle=`rgb(${col[k].map((v,q)=>Math.round(v+(col[k+1][q]-v)*f))})`;
+    g.fillRect(i*cw,H-(j+1)*ch,cw+1,ch+1);
+  }
+  if($("flechas").checked){
+    const st=Math.max(1,Math.round(34/cw)), sy=Math.max(1,Math.round(34/ch));let mg=0;const L=[];
+    for(let j=sy>>1;j<s.ny;j+=sy)for(let i=st>>1;i<s.nx;i+=st){const d=gradiente(u,s,i,j),m=Math.hypot(...d);mg=Math.max(mg,m);L.push([(i+.5)*cw,H-(j+.5)*ch,d,m]);}
+    g.strokeStyle="#14304a";g.lineWidth=1.4;
+    for(const [x,y,d,m] of L){if(m<mg*.04||m===0)continue;const l=7+13*m/mg, ang=Math.atan2(d[1],-d[0]);
+      g.save();g.translate(x,y);g.rotate(ang);g.beginPath();g.moveTo(-l/2,0);g.lineTo(l/2,0);g.lineTo(l/2-5,-3.5);g.moveTo(l/2,0);g.lineTo(l/2-5,3.5);g.stroke();g.restore();}
+  }
+  if(sel){g.strokeStyle="#000";g.lineWidth=2;g.beginPath();g.arc((sel[0]+.5)*cw,H-(sel[1]+.5)*ch,6,0,7);g.stroke();info(s,u);}
+  $("dtxt").textContent="Día "+t;
+  $("leyenda").textContent=`Color: claro = sin plaga, rojo oscuro = ${fmt(top,1)} por m². Norte arriba. Terreno de ${fmt(P.L)} × ${fmt(P.W)} m.`;
+}
+function info(s,u){
+  const [i,j]=sel,d=gradiente(u,s,i,j),m=Math.hypot(...d);
+  $("punto").textContent=`En ese punto (a ${fmt((i+.5)*s.dx)} m del borde oeste y ${fmt((j+.5)*s.dy)} m del borde sur) habrá ${fmt(u[j*s.nx+i],2)} de plaga por m². Gradiente ∇u = (${d[0].toFixed(4)}, ${d[1].toFixed(4)}), |∇u| = ${m.toFixed(4)}.`;
+}
+function grafico(){
+  const max=Math.max(A.final.soles,B.final.soles,1), X=t=>70+t/P.T*515, Y=v=>210-v/max*195;
+  const path=r=>r.dias.map((d,i)=>(i?"L":"M")+X(d.t).toFixed(1)+" "+Y(d.soles).toFixed(1)).join("");
+  let h="";for(let k=0;k<=4;k++){const v=max*k/4;h+=`<path d="M70 ${Y(v)}H585" stroke="var(--line)"/><text x="64" y="${Y(v)+4}" text-anchor="end">${fmt(v)}</text>`;}
+  for(let k=0;k<=4;k++){const t=Math.round(P.T*k/4);h+=`<text x="${X(t)}" y="228" text-anchor="middle">día ${t}</text>`;}
+  $("chart").innerHTML=h+`<path d="${path(A)}" fill="none" stroke="var(--bad)" stroke-width="2.5"/><path d="${path(B)}" fill="none" stroke="var(--s2)" stroke-width="2.5" stroke-dasharray="7 4"/><path id="cur" stroke="var(--mut)"/>`;
+}
+$("chart").onpointermove=$("chart").onpointerdown=e=>{
+  if(!A)return;const r=$("chart").getBoundingClientRect(), t=Math.max(0,Math.min(P.T,Math.round(((e.clientX-r.left)/r.width*600-70)/515*P.T)));
+  $("cur").setAttribute("d",`M${70+t/P.T*515} 15V210`);
+  $("hover").textContent=`Día ${t}: sin control ${S(A.dias[t].soles)} · con control ${S(B.dias[t].soles)}`;
+};
+$("map").onclick=e=>{const r=$("map").getBoundingClientRect(),s=A;
+  sel=[Math.max(0,Math.min(s.nx-1,Math.floor((e.clientX-r.left)/r.width*s.nx))),Math.max(0,Math.min(s.ny-1,Math.floor((1-(e.clientY-r.top)/r.height)*s.ny)))];mapa();};
+$("dia").oninput=$("conc").onchange=$("flechas").onchange=()=>A&&mapa();
+$("play").onclick=()=>{
+  if(timer){clearInterval(timer);timer=null;$("play").textContent="▶ Animar";return;}
+  if(+$("dia").value>=P.T)$("dia").value=0;$("play").textContent="❚❚ Pausar";
+  timer=setInterval(()=>{const t=+$("dia").value+1;if(t>P.T){$("play").click();return;}$("dia").value=t;mapa();},120);
+};
+$("cmp").onclick=()=>{
+  if(!$("f").reportValidity())return;const p=leer();
+  if(!p.focos.length){$("err").textContent="Marca primero dónde está la plaga.";return;}
+  $("tcmp").innerHTML="<tr><th>Plaga</th><th>Área afectada</th><th>Pérdida (S/)</th><th>% del ingreso</th></tr>"+PLAGAS.map(q=>{
+    const o={...p,...q,dmax:q.dmax/100,tc:-1,focos:p.focos.map((f,i)=>({...f,den:q.den*marcas[i].n}))}, r=simular(o,false), d=dinero(o,r,false);
+    return `<tr><td>${q.n}</td><td>${fmt(r.final.area/(o.L*o.W)*100,1)} %</td><td>${S(d.perdida)}</td><td>${fmt(d.ingreso?d.perdida/d.ingreso*100:0,1)} %</td></tr>`;}).join("");
+};
+$("tipo").onchange=preset;
+document.querySelectorAll("#ayuda button").forEach(b=>b.onclick=()=>{$("tipo").value=b.dataset.p;preset();calcular();});
+const marcar=(x,y)=>{marcas.push({x,y,n:+$("nivel").value});dibujar();};
+$("pick").onclick=e=>{const r=$("pick").getBoundingClientRect();marcar(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height)));};
+$("centro").onclick=()=>marcar(.5,.5);
+$("borrar").onclick=()=>{marcas=[];dibujar();};
+$("L").oninput=$("W").oninput=dibujar;
+$("adv").addEventListener("invalid",()=>$("adv").open=true,true);
+$("f").onsubmit=e=>{e.preventDefault();calcular();if(!$("err").textContent&&innerWidth<=800)$("titular").scrollIntoView({behavior:"smooth"});};
+preset();dibujar();calcular();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.error('Error al registrar Service Worker:', err);
+      });
+    });
+  }
+</script>
+</body>
+</html>
